@@ -1,19 +1,24 @@
 /*
   Ecran OLED 1,3" 128x64 I2C + buton rotativ + BACK / CONFIRM
-  Conexiuni modul:
+  OLED 1.3" 128x64 I2C + rotary encoder + BACK / CONFIRM
+
+  Conexiuni / Wiring:
     VCC -> 5V      GND -> GND
     SDA -> A4      SCL -> A5
-    TRA -> D4      TRB -> D5      PSH (apasare buton rotativ) -> D6
+    TRA -> D4      TRB -> D5      PSH (apăsare buton rotativ / knob push) -> D6
     CON -> D11     BAK -> D12
 
-  Meniu: Test motor (manual / calitate / porniri), Test senzor (senzor motor A/B / senzor poziție), Pini.
+  Meniu / Menu: Test motor, Test senzor (sensor), Pini (pins), Limba/Language (RO/EN, salvat în EEPROM).
   Rotești = alegi, PSH sau CONFIRM = intri, BACK = înapoi.
+  Turn = select, PSH or CONFIRM = enter, BACK = back.
 */
 #include <U8g2lib.h>
 #include <Wire.h>
+#include <EEPROM.h>
 
 #define OLED_SH1106 1   // 1 = SH1106 (tipic la 1,3"), 0 = SSD1306 (dacă imaginea e decalată cu 2 pixeli)
 #define KNOB_DIV    4   // tranziții pe un pas (clic) al butonului rotativ; pune 2 dacă sare câte 2
+#define EE_LIMBA    0   // adresa EEPROM pentru limbă: 0 = RO, 1 = EN
 
 #if OLED_SH1106
 U8G2_SH1106_128X64_NONAME_1_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE);
@@ -48,20 +53,37 @@ bool apasare(Buton &b) {           // true o singură dată la apăsare
   return false;
 }
 
-// ---------- stare ecran ----------
-Ecran ecran = E_MENIU;
-int8_t selPrinc = 0, selMotor = 0, selSenzor = 0;
+// ---------- texte meniu (RO / EN) ----------
 const char p0[] PROGMEM = "Test motor";
 const char p1[] PROGMEM = "Test senzor";
 const char p2[] PROGMEM = "Pini conectori";
-const char *const M_PRINC[] PROGMEM = {p0, p1, p2};
+const char p3[] PROGMEM = "Limba: Romana";
+const char *const M_PRINC_RO[] PROGMEM = {p0, p1, p2, p3};
+const char q0[] PROGMEM = "Motor test";
+const char q1[] PROGMEM = "Sensor test";
+const char q2[] PROGMEM = "Connector pins";
+const char q3[] PROGMEM = "Language: English";
+const char *const M_PRINC_EN[] PROGMEM = {q0, q1, q2, q3};
+
 const char mm0[] PROGMEM = "Motor manual";
 const char mm1[] PROGMEM = "Test calitate";
 const char mm2[] PROGMEM = "Test porniri";
-const char *const M_MOTOR[] PROGMEM = {mm0, mm1, mm2};
+const char *const M_MOTOR_RO[] PROGMEM = {mm0, mm1, mm2};
+const char me0[] PROGMEM = "Manual drive";
+const char me1[] PROGMEM = "Quality test";
+const char me2[] PROGMEM = "Start test";
+const char *const M_MOTOR_EN[] PROGMEM = {me0, me1, me2};
+
 const char ms0[] PROGMEM = "Senzor motor A/B";
 const char ms1[] PROGMEM = "Senzor pozitie";
-const char *const M_SENZOR[] PROGMEM = {ms0, ms1};
+const char *const M_SENZOR_RO[] PROGMEM = {ms0, ms1};
+const char se0[] PROGMEM = "Motor sensor A/B";
+const char se1[] PROGMEM = "Position sensor";
+const char *const M_SENZOR_EN[] PROGMEM = {se0, se1};
+
+// ---------- stare ecran ----------
+Ecran ecran = E_MENIU;
+int8_t selPrinc = 0, selMotor = 0, selSenzor = 0;
 
 uint8_t pwmManual = 180;
 uint8_t pwmPorniri = 140;
@@ -74,7 +96,6 @@ uint8_t graf[64]; uint8_t grafPoz = 0;      // 64 puncte, desenate la 2 px
 
 // valori „înghețate” pentru desenare (bucla page-mode desenează de mai multe ori)
 int32_t sCont; uint16_t sVit, sErr, sMv; uint8_t sAB;
-
 
 // ---------- desenare ----------
 void titlu(const __FlashStringHelper *t) {   // titlu normal + linie dublă dedesubt (lizibil)
@@ -91,30 +112,43 @@ void desenLista(const __FlashStringHelper *t, const char *const *lista, uint8_t 
     uint8_t k = start + i, y = 23 + i * 12;
     char buf[20]; strcpy_P(buf, (PGM_P)pgm_read_word(&lista[k]));
     if (k == sel) { oled.drawBox(0, y - 9, 128, 12); oled.setDrawColor(0); }
-    oled.setCursor(4, y); oled.print(k == sel ? F("> ") : F("  ")); oled.print(buf);
+    oled.setCursor(2, y); oled.print(k == sel ? '>' : ' '); oled.print(buf);
     oled.setDrawColor(1);
   }
 }
 
+void printVoltiOled(uint16_t mv, uint8_t zec) {   // zec = 2 sau 3 zecimale
+  oled.print(mv / 1000); oled.print('.');
+  uint16_t r = mv % 1000;
+  if (zec == 2) { r /= 10; if (r < 10) oled.print('0'); }
+  else { if (r < 100) oled.print('0'); if (r < 10) oled.print('0'); }
+  oled.print(r);
+}
+
 void desenMonitor() {
-  titlu(F("SENZOR MOTOR  PSH=0"));
-  oled.setCursor(0, 22); oled.print(F("Contor: ")); oled.print(sCont);
-  oled.setCursor(0, 33); oled.print(F("Viteza: ")); oled.print(sVit); oled.print(F(" imp/s"));
+  titlu(TX("SENZOR MOTOR  PSH=0", "MOTOR SENSOR  PSH=0"));
+  oled.setCursor(0, 22); oled.print(TX("Contor: ", "Count: ")); oled.print(sCont);
+  oled.setCursor(0, 33); oled.print(TX("Viteza: ", "Speed: ")); oled.print(sVit); oled.print(F(" imp/s"));
   oled.setCursor(0, 44); oled.print(F("A=")); oled.print(sAB >> 1); oled.print(F(" B=")); oled.print(sAB & 1);
   oled.print(F("  Err=")); oled.print(sErr);
-  oled.setCursor(0, 55); oled.print(F("Poz: ")); oled.print(sMv / 1000); oled.print('.');
-  uint16_t z = (sMv % 1000) / 10; if (z < 10) oled.print('0'); oled.print(z); oled.print('V');
+  oled.setCursor(0, 55); oled.print(TX("Poz: ", "Pos: ")); printVoltiOled(sMv, 2); oled.print('V');
   oled.drawFrame(64, 48, 64, 8); oled.drawBox(64, 48, (uint32_t)sMv * 64 / 5000, 8);
 }
 
+const __FlashStringHelper *textDirectie() {
+  if (directie > 0) return TX("> INAINTE", "> FORWARD");
+  if (directie < 0) return TX("< INAPOI", "< REVERSE");
+  return TX("oprit", "stopped");
+}
+
 void desenManual() {
-  titlu(F("MOTOR MANUAL"));
-  oled.setCursor(0, 22); oled.print(F("PWM (rotire): ")); oled.print(pwmManual);
+  titlu(TX("MOTOR MANUAL", "MANUAL DRIVE"));
+  oled.setCursor(0, 22); oled.print(TX("PWM (rotire): ", "PWM (turn): ")); oled.print(pwmManual);
   oled.drawFrame(0, 25, 128, 6); oled.drawBox(0, 25, (uint16_t)pwmManual * 128 / 255, 6);
-  oled.setCursor(0, 41); oled.print(directie > 0 ? F("> INAINTE") : directie < 0 ? F("< INAPOI") : F("oprit"));
-  oled.setCursor(64, 41); oled.print(sVit); oled.print(F(" i/s"));
-  oled.setCursor(0, 52); oled.print(F("Contor ")); oled.print(sCont); oled.print(F(" E=")); oled.print(sErr);
-  oled.setCursor(0, 63); oled.print(F("PSH=inai CON=inap"));
+  oled.setCursor(0, 41); oled.print(textDirectie());
+  oled.setCursor(70, 41); oled.print(sVit); oled.print(F(" i/s"));
+  oled.setCursor(0, 52); oled.print(TX("Contor ", "Count ")); oled.print(sCont); oled.print(F(" E=")); oled.print(sErr);
+  oled.setCursor(0, 63); oled.print(TX("PSH=inai CON=inap", "PSH=fwd CON=rev"));
 }
 
 void desenRezLinie(uint8_t y, char lit, const Rezultat &r) {
@@ -139,39 +173,39 @@ bool verdictCalitate() {
   return true;
 }
 
+const __FlashStringHelper *textVerdict(bool ok) { return ok ? TX("BUN", "GOOD") : TX("VERIFICA", "CHECK"); }
+
 void desenCalitate() {
-  titlu(F("TEST CALITATE"));
+  titlu(TX("TEST CALITATE", "QUALITY TEST"));
   if (!areCalitate) {
-    oled.setCursor(0, 26); oled.print(F("PWM 255, 3 s fiecare"));
-    oled.setCursor(0, 37); oled.print(F("sens. Arbore liber!"));
+    oled.setCursor(0, 26); oled.print(TX("PWM 255, 3 s fiecare", "PWM 255, 3 s each"));
+    oled.setCursor(0, 37); oled.print(TX("sens. Arbore liber!", "way. Shaft free!"));
     oled.setCursor(0, 56); oled.print(F("CONFIRM = start"));
     return;
   }
   desenRezLinie(22, 'F', rzF);
   desenRezLinie(33, 'R', rzR);
-  bool ok = verdictCalitate();
   oled.setFont(u8g2_font_9x15B_tr);
-  oled.setCursor(0, 51); oled.print(ok ? F("BUN") : F("VERIFICA"));
+  oled.setCursor(0, 51); oled.print(textVerdict(verdictCalitate()));
   oled.setFont(u8g2_font_6x10_tr);
-  oled.setCursor(0, 63); oled.print(F("CON=repeta BACK=iesi"));
+  oled.setCursor(0, 63); oled.print(TX("CON=repeta BACK=iesi", "CON=again BACK=exit"));
 }
 
 void desenPorniri() {
-  titlu(F("TEST PORNIRI"));
-  oled.setCursor(0, 22); oled.print(F("PWM (rotire): ")); oled.print(pwmPorniri);
-  oled.setCursor(0, 33); oled.print(F("10 inainte+10 inapoi"));
+  titlu(TX("TEST PORNIRI", "START TEST"));
+  oled.setCursor(0, 22); oled.print(TX("PWM (rotire): ", "PWM (turn): ")); oled.print(pwmPorniri);
+  oled.setCursor(0, 33); oled.print(TX("10 inainte+10 inapoi", "10 fwd + 10 reverse"));
   if (arePorniri) {
-    oled.setCursor(0, 45); oled.print(F("Reusite: ")); oled.print(porniriOk); oled.print('/'); oled.print(porniriTot);
+    oled.setCursor(0, 45); oled.print(TX("Reusite: ", "Started: ")); oled.print(porniriOk); oled.print('/'); oled.print(porniriTot);
     oled.setCursor(0, 55); oled.print(F("F ")); oled.print(porniriOkF); oled.print(F("/10  R ")); oled.print(porniriOkR); oled.print(F("/10"));
-  } else { oled.setCursor(0, 50); oled.print(F("300 ms / pornire")); }
+  } else { oled.setCursor(0, 50); oled.print(TX("300 ms / pornire", "300 ms / start")); }
   oled.setCursor(0, 64); oled.print(F("CONFIRM = start"));
 }
 
 void desenPozitie() {
-  titlu(F("SENZOR POZITIE (A0)"));
+  titlu(TX("SENZOR POZITIE (A0)", "POSITION SENSOR (A0)"));
   oled.setFont(u8g2_font_9x15B_tr);
-  oled.setCursor(0, 27); oled.print(sMv / 1000); oled.print('.');
-  uint16_t z = sMv % 1000; if (z < 100) oled.print('0'); if (z < 10) oled.print('0'); oled.print(z); oled.print(F(" V"));
+  oled.setCursor(0, 27); printVoltiOled(sMv, 3); oled.print(F(" V"));
   oled.setFont(u8g2_font_6x10_tr);
   // unghi relativ 0..100 % pe plaja 0,11..4,88 V
   int16_t pr = ((int32_t)sMv - 110) * 100 / (4880 - 110); pr = constrain(pr, 0, 100);
@@ -184,12 +218,12 @@ void desenPozitie() {
 }
 
 void desenPini() {
-  titlu(F("PINI CONECTORI"));
+  titlu(TX("PINI CONECTORI", "CONNECTOR PINS"));
   oled.setCursor(0, 22); oled.print(F("Motor: 1,6=motor"));
   oled.setCursor(0, 32); oled.print(F(" 2=+5V 4=GND"));
   oled.setCursor(0, 42); oled.print(F(" 5=A>D2  3=B>D3"));
   oled.setCursor(0, 53); oled.print(F("Getrag: 1=+ 3=GND"));
-  oled.setCursor(0, 63); oled.print(F(" 2=semnal > A0"));
+  oled.setCursor(0, 63); oled.print(TX(" 2=semnal > A0", " 2=signal > A0"));
 }
 
 void deseneaza() {
@@ -197,9 +231,9 @@ void deseneaza() {
   do {
     oled.setFont(u8g2_font_6x10_tr);
     switch (ecran) {
-      case E_MENIU:    desenLista(F("TESTER SMART 450"), M_PRINC, 3, selPrinc); break;
-      case E_M_MOTOR:  desenLista(F("TEST MOTOR"), M_MOTOR, 3, selMotor); break;
-      case E_M_SENZOR: desenLista(F("TEST SENZOR"), M_SENZOR, 2, selSenzor); break;
+      case E_MENIU:    desenLista(F("TESTER SMART 450"), limbaEN ? M_PRINC_EN : M_PRINC_RO, 4, selPrinc); break;
+      case E_M_MOTOR:  desenLista(TX("TEST MOTOR", "MOTOR TEST"), limbaEN ? M_MOTOR_EN : M_MOTOR_RO, 3, selMotor); break;
+      case E_M_SENZOR: desenLista(TX("TEST SENZOR", "SENSOR TEST"), limbaEN ? M_SENZOR_EN : M_SENZOR_RO, 2, selSenzor); break;
       case E_MONITOR:  desenMonitor(); break;
       case E_MANUAL:   desenManual(); break;
       case E_CALITATE: desenCalitate(); break;
@@ -214,11 +248,11 @@ void desenProgres(const __FlashStringHelper *t, uint8_t pas, uint8_t total) {
   oled.firstPage();
   do {
     titlu(t);
-    oled.setCursor(0, 24); oled.print(directie > 0 ? F("> INAINTE") : directie < 0 ? F("< INAPOI") : F("pauza"));
-    oled.setCursor(70, 24); oled.print(pas); oled.print('/'); oled.print(total);
-    oled.setCursor(0, 38); oled.print(F("Viteza ")); oled.print(sVit); oled.print(F(" imp/s"));
-    oled.setCursor(0, 50); oled.print(F("Contor ")); oled.print(sCont); oled.print(F(" E=")); oled.print(sErr);
-    oled.setCursor(0, 62); oled.print(F("BACK = oprire"));
+    oled.setCursor(0, 24); oled.print(directie ? textDirectie() : TX("pauza", "pause"));
+    oled.setCursor(80, 24); oled.print(pas); oled.print('/'); oled.print(total);
+    oled.setCursor(0, 38); oled.print(TX("Viteza ", "Speed ")); oled.print(sVit); oled.print(F(" imp/s"));
+    oled.setCursor(0, 50); oled.print(TX("Contor ", "Count ")); oled.print(sCont); oled.print(F(" E=")); oled.print(sErr);
+    oled.setCursor(0, 62); oled.print(TX("BACK = oprire", "BACK = stop"));
   } while (oled.nextPage());
 }
 
@@ -269,11 +303,11 @@ bool ruleaza(int8_t dir, uint8_t p, uint16_t ms, Rezultat *r, const __FlashStrin
 
 void testCalitate() {
   areCalitate = false;
-  if (!ruleaza(1, 255, 3000, &rzF, F("CALITATE inainte"), 1, 2)) return;
+  if (!ruleaza(1, 255, 3000, &rzF, TX("CALITATE inainte", "QUALITY forward"), 1, 2)) return;
   delay(500);
-  if (!ruleaza(-1, 255, 3000, &rzR, F("CALITATE inapoi"), 2, 2)) return;
+  if (!ruleaza(-1, 255, 3000, &rzR, TX("CALITATE inapoi", "QUALITY reverse"), 2, 2)) return;
   areCalitate = true;
-  Serial.print(F("# ECRAN test calitate: ")); Serial.println(verdictCalitate() ? F("BUN") : F("VERIFICA"));
+  Serial.print(TX("# ECRAN test calitate: ", "# SCREEN quality test: ")); Serial.println(textVerdict(verdictCalitate()));
 }
 
 void testPorniri() {
@@ -281,15 +315,20 @@ void testPorniri() {
   for (uint8_t i = 0; i < 20; i++) {
     int8_t dir = i < 10 ? 1 : -1;
     int32_t c0 = citContor();
-    if (!ruleaza(dir, pwmPorniri, 300, NULL, F("TEST PORNIRI"), i + 1, 20)) return;
+    if (!ruleaza(dir, pwmPorniri, 300, NULL, TX("TEST PORNIRI", "START TEST"), i + 1, 20)) return;
     int32_t d = citContor() - c0; if (d < 0) d = -d;
     porniriTot++;
     if (d >= 5) { porniriOk++; if (dir > 0) porniriOkF++; else porniriOkR++; }
     delay(300);
   }
   arePorniri = true;
-  Serial.print(F("# ECRAN porniri PWM ")); Serial.print(pwmPorniri); Serial.print(F(": "));
+  Serial.print(TX("# ECRAN porniri PWM ", "# SCREEN starts PWM ")); Serial.print(pwmPorniri); Serial.print(F(": "));
   Serial.print(porniriOk); Serial.println(F("/20"));
+}
+
+void setLimba(uint8_t en) {
+  limbaEN = en ? 1 : 0;
+  if (EEPROM.read(EE_LIMBA) != limbaEN) EEPROM.write(EE_LIMBA, limbaEN);
 }
 
 // ---------- API apelat din programul principal ----------
@@ -311,8 +350,11 @@ void ecranLoop() {
 
   switch (ecran) {
     case E_MENIU:
-      if (k) selPrinc = constrain(selPrinc + k, 0, 2);
-      if (intra) ecran = selPrinc == 0 ? E_M_MOTOR : selPrinc == 1 ? E_M_SENZOR : E_PINI;
+      if (k) selPrinc = constrain(selPrinc + k, 0, 3);
+      if (intra) {
+        if (selPrinc == 3) setLimba(!limbaEN);       // comută RO <-> EN pe loc
+        else ecran = selPrinc == 0 ? E_M_MOTOR : selPrinc == 1 ? E_M_SENZOR : E_PINI;
+      }
       break;
     case E_M_MOTOR:
       if (k) selMotor = constrain(selMotor + k, 0, 2);
@@ -331,10 +373,10 @@ void ecranLoop() {
     case E_MANUAL:
       if (k) { int v = pwmManual + k * 5; pwmManual = constrain(v, 0, 255); if (directie) analogWrite(PIN_ENA, pwmManual); }
       if (psh || con) {
-        if (directie) motorStop(F("ecran"));
+        if (directie) motorStop(F("ecran/screen"));
         else { pwm = pwmManual; motorPornire(psh ? 1 : -1); }
       }
-      if (bak) { if (directie) motorStop(F("ecran")); ecran = E_M_MOTOR; }
+      if (bak) { if (directie) motorStop(F("ecran/screen")); ecran = E_M_MOTOR; }
       break;
     case E_CALITATE:
       if (con || psh) testCalitate();

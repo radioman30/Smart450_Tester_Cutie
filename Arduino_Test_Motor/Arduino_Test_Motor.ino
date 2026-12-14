@@ -27,9 +27,11 @@
     m        monitorizare continuă on/off
     g        mod Serial Plotter on/off
     b        protecție blocaj on/off (OFF doar pt. test motor fără senzor!)
+    l        limba RO / EN (salvată în EEPROM)  |  language RO / EN
     ?        ajutor
 */
 #include "EcranTipuri.h"
+#include <EEPROM.h>
 
 #define CURENT_ACS712 0      // 1 dacă ai pus un ACS712 pe A1
 #define ACS712_mV_PER_A 185  // 185 = modul 5A, 100 = 20A, 66 = 30A
@@ -64,6 +66,7 @@ uint32_t tStart = 0;
 int32_t  contorStart = 0;
 struct Optiuni { uint8_t monitor:1, grafic:1, flux:1, protBlocaj:1; };
 Optiuni opt = {0, 0, 0, 1};
+uint8_t  limbaEN = 0;              // 0 = RO, 1 = EN
 #if CURENT_ACS712
 int16_t  acsZero = 512;
 #endif
@@ -116,8 +119,8 @@ void motorStop(const __FlashStringHelper *motiv) {
   digitalWrite(PIN_IN2, LOW);
   if (directie) {
     Serial.print(F("# STOP: ")); Serial.print(motiv);
-    Serial.print(F("  durata ")); Serial.print(millis() - tStart);
-    Serial.print(F(" ms, impulsuri ")); Serial.println(citContor() - contorStart);
+    Serial.print(TX("  durata ", "  duration ")); Serial.print(millis() - tStart);
+    Serial.print(TX(" ms, impulsuri ", " ms, pulses ")); Serial.println(citContor() - contorStart);
   }
   directie = 0;
   delay(100);
@@ -131,7 +134,7 @@ void motorPornire(int8_t dir) {
   digitalWrite(PIN_IN1, dir > 0 ? HIGH : LOW);
   digitalWrite(PIN_IN2, dir > 0 ? LOW : HIGH);
   analogWrite(PIN_ENA, pwm);
-  Serial.print(F("# PORNIT ")); Serial.print(dir > 0 ? F("inainte") : F("inapoi"));
+  Serial.print(TX("# PORNIT ", "# STARTED ")); Serial.print(dir > 0 ? TX("inainte", "forward") : TX("inapoi", "reverse"));
   Serial.print(F(" PWM=")); Serial.print(pwm);
   Serial.print(F(" max ")); Serial.print(timpMax); Serial.println(F(" ms"));
 }
@@ -147,10 +150,10 @@ int16_t miliAmperi() {
 }
 
 void ajutor() {
-  Serial.println(F("# Comenzi: f r s | p<0-255> | t<ms> | z | q | v | w | m | g | b | ?"));
+  Serial.println(TX("# Comenzi: f r s | p<0-255> | t<ms> | z | q | v | w | m | g | b | l | ?", "# Commands: f r s | p<0-255> | t<ms> | z | q | v | w | m | g | b | l | ?"));
   Serial.print(F("# PWM=")); Serial.print(pwm);
-  Serial.print(F("  timp max=")); Serial.print(timpMax); Serial.println(F(" ms"));
-  Serial.println(F("# Coloane: ms dir pwm contor viteza[imp/s] A B erori Vpoz[V] I[mA]"));
+  Serial.print(TX("  timp max=", "  max time=")); Serial.print(timpMax); Serial.println(F(" ms"));
+  Serial.println(TX("# Coloane: ms dir pwm contor viteza[imp/s] A B erori Vpoz[V] I[mA]", "# Columns: ms dir pwm count speed[pulses/s] A B errors Vpos[V] I[mA]"));
 }
 
 void raportCalitate() {
@@ -159,17 +162,17 @@ void raportCalitate() {
   for (uint8_t i = 0; i < 4; i++) st[i] = stariTimp[i];
   interrupts();
   uint32_t tot = st[0] + st[1] + st[2] + st[3];
-  Serial.print(F("# CALITATE: fronturi A=")); Serial.print(fa);
+  Serial.print(TX("# CALITATE: fronturi A=", "# QUALITY: edges A=")); Serial.print(fa);
   Serial.print(F(" B=")); Serial.print(fb);
-  Serial.print(F(" erori=")); Serial.println(e);
+  Serial.print(TX(" erori=", " errors=")); Serial.println(e);
   if (!tot) return;
-  Serial.print(F("# timp in stari AB 00/01/11/10 [%]: "));
+  Serial.print(TX("# timp in stari AB 00/01/11/10 [%]: ", "# time in AB states 00/01/11/10 [%]: "));
   const uint8_t ord[4] = {0, 1, 3, 2};
   for (uint8_t i = 0; i < 4; i++) { printZecimi(zecimiProcent(st[ord[i]], tot)); if (i < 3) Serial.print(F(" / ")); }
   Serial.println();
-  Serial.print(F("# factor umplere A=")); printZecimi(zecimiProcent(st[2] + st[3], tot));
+  Serial.print(TX("# factor umplere A=", "# duty cycle A=")); printZecimi(zecimiProcent(st[2] + st[3], tot));
   Serial.print(F("%  B=")); printZecimi(zecimiProcent(st[1] + st[3], tot));
-  Serial.println(F("%  (ideal ~50%, stari ~25% fiecare)"));
+  Serial.println(TX("%  (ideal ~50%, stari ~25% fiecare)", "%  (ideal ~50%, states ~25% each)"));
 }
 
 // captură rapidă A0: 64 eșantioane (~7 ms); buffer pe stivă, nu ocupă RAM permanent
@@ -180,9 +183,9 @@ void capturaPozitie() {
   uint16_t dt = micros() - t0;
   uint16_t mn = 1023, mx = 0; uint32_t sum = 0;
   for (uint8_t i = 0; i < 64; i++) { if (buf[i] < mn) mn = buf[i]; if (buf[i] > mx) mx = buf[i]; sum += buf[i]; }
-  Serial.print(F("# CAPTURA A0: 64 esantioane in ")); Serial.print(dt); Serial.print(F(" us; min="));
+  Serial.print(TX("# CAPTURA A0: 64 esantioane in ", "# CAPTURE A0: 64 samples in ")); Serial.print(dt); Serial.print(F(" us; min="));
   printVolti(mn * 5000UL / 1023); Serial.print(F("V max=")); printVolti(mx * 5000UL / 1023);
-  Serial.print(F("V medie=")); printVolti(sum * 5000UL / 1023 / 64); Serial.println('V');
+  Serial.print(TX("V medie=", "V mean=")); printVolti(sum * 5000UL / 1023 / 64); Serial.println('V');
   Serial.print(F("# W "));
   for (uint8_t i = 0; i < 64; i++) { Serial.print(buf[i]); Serial.print(' '); }
   Serial.println();
@@ -200,20 +203,21 @@ void citesteComanda() {
     char c = tolower(lin[0]);
     long v = atol(lin + 1);
     switch (c) {
-      case 'f': if (directie) motorStop(F("comanda noua")); motorPornire(1); break;
-      case 'r': if (directie) motorStop(F("comanda noua")); motorPornire(-1); break;
+      case 'f': if (directie) motorStop(TX("comanda noua", "new command")); motorPornire(1); break;
+      case 'r': if (directie) motorStop(TX("comanda noua", "new command")); motorPornire(-1); break;
       case 's': motorStop(F("manual")); break;
       case 'p': pwm = constrain(v, 0, 255); if (directie) analogWrite(PIN_ENA, pwm);
                 Serial.print(F("# PWM=")); Serial.println(pwm); break;
       case 't': timpMax = constrain(v, 50, TIMP_MAX_ABS);
-                Serial.print(F("# timp max=")); Serial.println(timpMax); break;
+                Serial.print(TX("# timp max=", "# max time=")); Serial.println(timpMax); break;
       case 'z': noInterrupts(); contor = 0; interrupts(); zeroStat(); Serial.println(F("# zero")); break;
       case 'q': raportCalitate(); break;
       case 'w': capturaPozitie(); break;
       case 'v': opt.flux = !opt.flux; Serial.print(F("# flux A0 100Hz ")); Serial.println(opt.flux ? F("ON") : F("OFF")); break;
       case 'm': opt.monitor = !opt.monitor; Serial.print(F("# monitor ")); Serial.println(opt.monitor ? F("ON") : F("OFF")); break;
       case 'g': opt.grafic = !opt.grafic; break;
-      case 'b': opt.protBlocaj = !opt.protBlocaj; Serial.print(F("# protectie blocaj ")); Serial.println(opt.protBlocaj ? F("ON") : F("OFF")); break;
+      case 'l': limbaEN = !limbaEN; EEPROM.write(0, limbaEN); Serial.println(TX("# limba: romana", "# language: English")); break;
+      case 'b': opt.protBlocaj = !opt.protBlocaj; Serial.print(TX("# protectie blocaj ", "# stall protection ")); Serial.println(opt.protBlocaj ? F("ON") : F("OFF")); break;
       default:  ajutor();
     }
   }
@@ -256,9 +260,9 @@ void verificaProtectii() {
   if (!directie) return;
   uint32_t acum = millis();
   noInterrupts(); uint32_t ui = ultimImpuls; interrupts();
-  if (acum - tStart >= timpMax) motorStop(F("timp expirat"));
+  if (acum - tStart >= timpMax) motorStop(TX("timp expirat", "time elapsed"));
   else if (opt.protBlocaj && acum - tStart > PORNIRE_MS && acum - ui > BLOCAJ_MS)
-    motorStop(F("BLOCAT / fara impulsuri de la senzor (verifica A/B sau motorul)"));
+    motorStop(TX("BLOCAT / fara impulsuri de la senzor (verifica A/B sau motorul)", "STALLED / no pulses from sensor (check A/B or the motor)"));
 }
 
 void setup() {
@@ -274,8 +278,9 @@ void setup() {
   int32_t s = 0; for (uint8_t i = 0; i < 64; i++) s += analogRead(PIN_CUR);
   acsZero = s / 64;
 #endif
+  limbaEN = EEPROM.read(0) == 1;     // 0xFF (EEPROM nou) = română
   ecranSetup();
-  Serial.println(F("# Tester Smart 450 - motor selectare + senzori"));
+  Serial.println(TX("# Tester Smart 450 - motor selectare + senzori", "# Smart 450 tester - gear selector motor + sensors"));
   ajutor();
 }
 

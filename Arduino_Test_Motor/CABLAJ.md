@@ -86,6 +86,7 @@ Meniu (rotești = alegi, PSH/CONFIRM = intri, BACK = înapoi):
   - *Senzor motor A/B* – contor, viteză, A/B, erori, tensiune senzor poziție (rotești cu mâna; PSH = zero)
   - *Senzor pozitie* – tensiune mare, procent din tură, grafic în timp real
 - **Pini conectori** – pinii motorului și ai senzorului Getrag
+- **Limba: Romana / Language: English** – PSH/CONFIRM comută limba pe loc; se păstrează în EEPROM (și comanda serial `l`)
 
 Dacă imaginea e decalată / are o coloană de gunoi pe margine: în `Ecran.ino` pune `#define OLED_SH1106 0` (SSD1306).
 Dacă butonul rotativ sare câte 2 pași sau trebuie rotit de 2 ori: schimbă `KNOB_DIV` (4 ↔ 2).
