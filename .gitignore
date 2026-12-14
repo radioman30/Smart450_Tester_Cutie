@@ -1,0 +1,9 @@
+# poze/filmări brute de pe telefon (mari, pot conține GPS în EXIF)
+*.jpg
+*.jpeg
+*.mp4
+*.mov
+# build Arduino
+build/
+*.hex
+*.elf

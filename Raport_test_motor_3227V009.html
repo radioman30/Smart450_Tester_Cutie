@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Raport test – motor selectare Smart 450 3227 V009</title>
+<style>
+  @page { size: A4; margin: 10mm 11mm; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 9.5pt; color: #111; margin: 0; }
+  h1 { font-size: 16pt; margin: 0 0 2mm; }
+  h2 { font-size: 11pt; margin: 3.5mm 0 1.5mm; border-bottom: 1.5px solid #333; padding-bottom: 1mm; }
+  .sub { color: #444; font-size: 9.5pt; margin-bottom: 4mm; }
+  table { border-collapse: collapse; width: 100%; margin: 1mm 0 2mm; }
+  th, td { border: 1px solid #666; padding: 0.9mm 1.5mm; white-space: nowrap; text-align: center; }
+  th { background: #e6e6e6; font-weight: bold; }
+  td.l, th.l { text-align: left; }
+  .ok { font-weight: bold; color: #0a6b1f; }
+  .warn { font-weight: bold; color: #8a5a00; }
+  .verdict { border: 2px solid #0a6b1f; padding: 2.5mm 3.5mm; margin-top: 3mm; background: #f1faf3; }
+  .verdict b { font-size: 12pt; }
+  .small { font-size: 9pt; color: #444; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .sig { margin-top: 9mm; display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; font-size: 9.5pt; }
+  .sig div { border-top: 1px solid #333; padding-top: 1mm; }
+</style>
+</head>
+<body>
+
+<h1>Raport test – motor selectare trepte Smart fortwo 450</h1>
+<div class="sub">Data testului: 14.12.2026 · Banc de test: Arduino Uno + driver L298N, sursă 12 V</div>
+
+<h2>1. Piesa testată</h2>
+<table>
+  <tr><th class="l" style="width:28%">Piesă</th><td class="l" style="white-space:normal">Motor selectare trepte (Schaltaktuator) cutie Getrag – Smart fortwo 450 (2002)</td></tr>
+  <tr><th class="l">Marcaj etichetă</th><td class="l">smart 3227 V009 · 4310023800 280 03 2</td></tr>
+  <tr><th class="l">Cod piesă</th><td class="l">Q0003227V009000000 (000 3227 V009)</td></tr>
+  <tr><th class="l">Senzor intern</th><td class="l">encoder cu 2 canale (A/B), alimentat 5 V, pull-up 4,7 kΩ</td></tr>
+</table>
+
+<h2>2. Rulări la putere maximă (PWM 255, 3 s pe fiecare sens)</h2>
+<table>
+  <tr>
+    <th>Rulare</th><th>Sens</th><th>Impulsuri</th><th>Viteză stabilă<br>[imp/s]</th>
+    <th>Fronturi A</th><th>Fronturi B</th><th>Erori</th><th>Umplere A / B</th><th>Stări AB<br>00/01/11/10</th>
+  </tr>
+  <tr><td rowspan="2">Test 0</td><td>înainte</td><td>2686</td><td>~935</td><td>1367</td><td>1366</td><td class="ok">0</td><td>50,2 / 50,1 %</td><td>24,4 / 25,4 / 24,7 / 25,5 %</td></tr>
+  <tr><td>înapoi</td><td>2696</td><td>~935</td><td>1374</td><td>1374</td><td class="ok">0</td><td>50,7 / 50,8 %</td><td>23,8 / 25,5 / 25,3 / 25,4 %</td></tr>
+  <tr><td rowspan="2">Test 1</td><td>înainte</td><td>2771</td><td>969</td><td>1409</td><td>1410</td><td class="ok">0</td><td>50,3 / 50,3 %</td><td>24,2 / 25,6 / 24,8 / 25,5 %</td></tr>
+  <tr><td>înapoi</td><td>2768</td><td>969</td><td>1410</td><td>1410</td><td class="ok">0</td><td>50,5 / 51,1 %</td><td>23,8 / 25,7 / 25,4 / 25,1 %</td></tr>
+  <tr><td rowspan="2">Test 2</td><td>înainte</td><td>2721</td><td>952</td><td>1384</td><td>1384</td><td class="ok">0</td><td>50,1 / 50,3 %</td><td>24,3 / 25,6 / 24,8 / 25,3 %</td></tr>
+  <tr><td>înapoi</td><td>2719</td><td>956</td><td>1385</td><td>1386</td><td class="ok">0</td><td>50,4 / 50,9 %</td><td>24,0 / 25,6 / 25,3 / 25,0 %</td></tr>
+  <tr><td rowspan="2">Test 3<br><span class="small">(filmat)</span></td><td>înainte</td><td>2723</td><td>–</td><td>1385</td><td>1386</td><td class="ok">0</td><td>50,3 / 50,6 %</td><td>–</td></tr>
+  <tr><td>înapoi</td><td>2711</td><td>–</td><td>1381</td><td>1381</td><td class="ok">0</td><td>50,5 / 51,0 %</td><td>–</td></tr>
+  <tr><th colspan="2">Valori ideale</th><th>egale pe sensuri</th><th>egale pe sensuri</th><th colspan="2">A = B</th><th>0</th><th>50 %</th><th>25 % fiecare</th></tr>
+</table>
+<div class="small">Impulsuri = decodare în cuadratură (4 fronturi pe perioadă). Semnul contorului e invers față de comanda „înainte” – doar convenție de cablare.</div>
+
+<div class="grid">
+<div>
+<h2>3. Test porniri (300 ms)</h2>
+<table>
+  <tr><th>Putere</th><th>Sens</th><th>Porniri reușite</th></tr>
+  <tr><td>PWM 140</td><td>ambele</td><td class="ok">24 / 24</td></tr>
+  <tr><td>PWM 120</td><td>înainte</td><td class="warn">18 / 40</td></tr>
+  <tr><td>PWM 120</td><td>înapoi</td><td class="warn">5 / 40</td></tr>
+</table>
+<div class="small">PWM 120 ≈ 3–4 V la motor (pierderi L298N) = pragul de pornire.
+Blocările nu apar într-o poziție fixă în ambele sensuri → nu e punct mort pe colector.
+În mașină motorul primește 12–14 V.</div>
+</div>
+<div>
+<h2>4. Rotire manuală (fără 12 V)</h2>
+<table>
+  <tr><th class="l">Verificare</th><th>Rezultat</th></tr>
+  <tr><td class="l">Canal A comută</td><td class="ok">DA</td></tr>
+  <tr><td class="l">Canal B comută</td><td class="ok">DA</td></tr>
+  <tr><td class="l">Toate stările AB</td><td class="ok">DA</td></tr>
+  <tr><td class="l">Detectează sensul</td><td class="ok">DA</td></tr>
+  <tr><td class="l">Erori în 30 s</td><td class="ok">0</td></tr>
+</table>
+</div>
+</div>
+
+<div class="verdict">
+  <b>VERDICT: motorul de selectare 3227 V009 și senzorul intern sunt BUNE.</b><br>
+  Viteză stabilă și simetrică în ambele sensuri (diferență &lt; 0,5 %), rezultate repetabile (±3 %),
+  senzor A/B cu 0 erori în ~22.000 fronturi, factor de umplere ~50 % și defazaj corect (stări ~25 %).
+  Recomandare: curățarea contactelor mufei înainte de montaj; după montaj – procedura de învățare cu tester de diagnoză.
+</div>
+
+<div class="small" style="margin-top:4mm">Pinout conector (sursă neoficială evilution.co.uk / fq101.co.uk): 1 și 6 = motor · 2 = senzor + · 4 = senzor – · 5 = ieșire A · 3 = ieșire B.</div>
+
+<div class="sig">
+  <div>Testat de:</div>
+  <div>Semnătura:</div>
+</div>
+
+</body>
+</html>
